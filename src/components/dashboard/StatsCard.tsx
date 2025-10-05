@@ -75,8 +75,8 @@ export function StatsCard({
       </div>
       <div>
         <p className="text-2xl font-bold text-zinc-100">
-          {typeof value === "number" ? value.toFixed(2) + "%" : value}
-        </p>
+          {typeof value === "number" ? value : value}
+       </p>
         <p className="text-sm text-zinc-400 mt-1">{title}</p>
       </div>
     </div>

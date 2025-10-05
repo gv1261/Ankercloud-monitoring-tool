@@ -2,14 +2,29 @@
 
 import { Bell, Search, Settings, User, LogOut, ChevronDown } from "lucide-react";
 import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function Header() {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const { user, logout } = useAuth();
+  const router = useRouter();
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      router.push("/login");
+    } catch (err) {
+      console.error("Logout failed", err);
+    }
+  };
 
   return (
     <header className="bg-zinc-900 border-b border-zinc-800 px-6 py-3">
       <div className="flex items-center justify-between">
+        {/* Search */}
         <div className="flex items-center flex-1">
           <div className="relative max-w-md w-full">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-zinc-400" />
@@ -21,6 +36,7 @@ export function Header() {
           </div>
         </div>
 
+        {/* Right side icons */}
         <div className="flex items-center gap-4">
           {/* Notifications */}
           <div className="relative">
@@ -31,38 +47,14 @@ export function Header() {
               <Bell className="h-5 w-5" />
               <span className="absolute top-1 right-1 h-2 w-2 bg-red-500 rounded-full"></span>
             </button>
-
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-zinc-900 border border-zinc-800 rounded-lg shadow-xl z-50">
-                <div className="p-4 border-b border-zinc-800">
-                  <h3 className="text-sm font-semibold text-zinc-100">Notifications</h3>
-                </div>
-                <div className="max-h-96 overflow-y-auto">
-                  <div className="p-4 hover:bg-zinc-800 cursor-pointer border-b border-zinc-800/50">
-                    <div className="flex items-start gap-3">
-                      <div className="h-2 w-2 bg-red-500 rounded-full mt-1.5"></div>
-                      <div className="flex-1">
-                        <p className="text-sm text-zinc-200">Production Server 2 - High CPU Usage</p>
-                        <p className="text-xs text-zinc-400 mt-1">5 minutes ago</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="p-4 hover:bg-zinc-800 cursor-pointer">
-                    <div className="flex items-start gap-3">
-                      <div className="h-2 w-2 bg-yellow-500 rounded-full mt-1.5"></div>
-                      <div className="flex-1">
-                        <p className="text-sm text-zinc-200">Database Primary - Connection limit warning</p>
-                        <p className="text-xs text-zinc-400 mt-1">10 minutes ago</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
+            {/* notifications dropdown here if needed */}
           </div>
 
-          {/* Settings */}
-          <button className="p-2 text-zinc-400 hover:text-zinc-200 transition-colors">
+          {/* Settings icon */}
+          <button
+            onClick={() => router.push("/settings")}
+            className="p-2 text-zinc-400 hover:text-zinc-200 transition-colors"
+          >
             <Settings className="h-5 w-5" />
           </button>
 
@@ -73,11 +65,11 @@ export function Header() {
               className="flex items-center gap-3 px-3 py-1.5 rounded-lg hover:bg-zinc-800 transition-colors"
             >
               <div className="h-8 w-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-                <span className="text-xs font-semibold text-white">JD</span>
+                <span className="text-xs font-semibold text-white">{user?.name?.[0] || "U"}</span>
               </div>
               <div className="text-left">
-                <p className="text-sm font-medium text-zinc-200">John Doe</p>
-                <p className="text-xs text-zinc-400">Administrator</p>
+                <p className="text-sm font-medium text-zinc-200">{user?.name || "User"}</p>
+                <p className="text-xs text-zinc-400">{user?.role || "Guest"}</p>
               </div>
               <ChevronDown className="h-4 w-4 text-zinc-400" />
             </button>
@@ -85,16 +77,31 @@ export function Header() {
             {showUserMenu && (
               <div className="absolute right-0 mt-2 w-56 bg-zinc-900 border border-zinc-800 rounded-lg shadow-xl z-50">
                 <div className="p-2">
-                  <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800 rounded-md transition-colors">
+                  {/* Profile link */}
+                  <Link
+                    href="/profile"
+                    className="w-full flex items-center gap-3 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800 rounded-md transition-colors"
+                  >
                     <User className="h-4 w-4" />
                     Profile
-                  </button>
-                  <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800 rounded-md transition-colors">
+                  </Link>
+
+                  {/* Settings link */}
+                  <Link
+                    href="/settings"
+                    className="w-full flex items-center gap-3 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-800 rounded-md transition-colors"
+                  >
                     <Settings className="h-4 w-4" />
                     Settings
-                  </button>
+                  </Link>
+
                   <hr className="my-2 border-zinc-800" />
-                  <button className="w-full flex items-center gap-3 px-3 py-2 text-sm text-red-400 hover:bg-zinc-800 rounded-md transition-colors">
+
+                  {/* Logout */}
+                  <button
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-3 px-3 py-2 text-sm text-red-400 hover:bg-zinc-800 rounded-md transition-colors"
+                  >
                     <LogOut className="h-4 w-4" />
                     Sign Out
                   </button>

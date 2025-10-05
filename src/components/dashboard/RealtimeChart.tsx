@@ -1,33 +1,36 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
 
 interface Server {
   id: string;
   name?: string;
   displayName?: string;
-  details?: { hostname?: string };
-  type?: string;
 }
 
-interface LatestMetricRow {
-  cpu_usage_percent?: number;
-  memory_used_mb?: number;
-  memory_total_mb?: number;
-  disk_used_mb?: number;
-  disk_total_mb?: number;
-  latency_ms?: number;
-  packet_loss_percent?: number;
-  response_time_ms?: number;
-  time?: string;
+interface SeriesData {
+  cpu: number[];
+  memory: number[];
+  disk: number[];
+  timestamps: string[];
+  name: string;
 }
+
+const MAX_POINTS = 20;
 
 export function RealtimeChart() {
   const [servers, setServers] = useState<Server[]>([]);
-  const [series, setSeries] = useState<
-    Record<string, { cpu: number[]; mem: number[]; disk: number[]; timestamps: string[]; name: string }>
-  >({});
-  const maxPoints = 20;
+  const [series, setSeries] = useState<Record<string, SeriesData>>({});
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -38,19 +41,21 @@ export function RealtimeChart() {
         const token = localStorage.getItem("authToken");
         if (!token) return;
 
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api/resources/servers`, {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/resources/servers`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = await res.json();
-        const serverList: Server[] = Array.isArray(data?.resources) ? data.resources : [];
+        const serverList: Server[] = Array.isArray(data.resources) ? data.resources : [];
         if (!mounted) return;
 
         setServers(serverList);
+
         const ids = serverList.map((s) => s.id).filter(Boolean);
-        if (ids.length === 0) return;
+        if (!ids.length) return;
 
         await fetchLatestMetrics(ids, serverList);
 
+        // Start interval
         timerRef.current = window.setInterval(() => fetchLatestMetrics(ids, serverList), 5000);
       } catch (err) {
         console.error("fetchServers error:", err);
@@ -62,12 +67,11 @@ export function RealtimeChart() {
         const token = localStorage.getItem("authToken");
         if (!token) return;
 
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/api/metrics/latest`, {
+        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/metrics/latest`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify({ resourceIds: ids }),
         });
-
         const json = await res.json();
         const metricsMap = json.metrics || {};
 
@@ -76,7 +80,7 @@ export function RealtimeChart() {
           serverList.forEach((s) => {
             const entry = metricsMap[s.id]?.data || {};
             const cpu = entry.cpu_usage_percent ?? 0;
-            const mem =
+            const memory =
               entry.memory_total_mb && entry.memory_used_mb
                 ? (entry.memory_used_mb / entry.memory_total_mb) * 100
                 : entry.memory_usage_percent ?? 0;
@@ -84,14 +88,15 @@ export function RealtimeChart() {
               entry.disk_total_mb && entry.disk_used_mb
                 ? (entry.disk_used_mb / entry.disk_total_mb) * 100
                 : entry.disk_usage_percent ?? 0;
-            const ts = entry.time ?? new Date().toISOString();
+            const ts = entry.time ?? new Date().toLocaleTimeString();
 
-            if (!next[s.id]) next[s.id] = { cpu: [], mem: [], disk: [], timestamps: [], name: s.name || s.displayName || s.id };
+            if (!next[s.id])
+              next[s.id] = { cpu: [], memory: [], disk: [], timestamps: [], name: s.name || s.displayName || s.id };
 
-            next[s.id].cpu = [...next[s.id].cpu, cpu].slice(-maxPoints);
-            next[s.id].mem = [...next[s.id].mem, Math.round(mem * 100) / 100].slice(-maxPoints);
-            next[s.id].disk = [...next[s.id].disk, Math.round(disk * 100) / 100].slice(-maxPoints);
-            next[s.id].timestamps = [...next[s.id].timestamps, ts].slice(-maxPoints);
+            next[s.id].cpu = [...next[s.id].cpu, cpu].slice(-MAX_POINTS);
+            next[s.id].memory = [...next[s.id].memory, memory].slice(-MAX_POINTS);
+            next[s.id].disk = [...next[s.id].disk, disk].slice(-MAX_POINTS);
+            next[s.id].timestamps = [...next[s.id].timestamps, ts].slice(-MAX_POINTS);
           });
           return next;
         });
@@ -108,58 +113,50 @@ export function RealtimeChart() {
     };
   }, []);
 
-  const serverIds = Object.keys(series);
-  const firstId = serverIds[0];
-  const cpuData = firstId ? series[firstId].cpu : [];
-  const memData = firstId ? series[firstId].mem : [];
-  const diskData = firstId ? series[firstId].disk : [];
-  const nameForFirst = firstId ? series[firstId].name : "—";
-
-  const maxValue = Math.max(100, ...cpuData, ...memData, ...diskData);
-  const chartHeight = 180;
-  const pointsFor = (arr: number[]) =>
-    arr
-      .map((v, i) => {
-        const x = (i / Math.max(arr.length - 1, 1)) * 100;
-        const y = ((maxValue - v) / maxValue) * 100;
-        return `${x}%,${y}%`;
-      })
-      .join(" ");
-
   return (
-    <div>
-      <div className="mb-3">
-        <strong>Servers found:</strong> {servers.length} — {serverIds.length} metrics tracked
-      </div>
+    <div className="space-y-6 p-6 bg-zinc-950 min-h-screen">
+      <h2 className="text-2xl font-semibold text-white">Realtime Server Metrics</h2>
 
-      <div className="bg-zinc-900 p-4 rounded">
-        <div className="text-sm text-zinc-300 mb-2">
-          CPU / Memory / Disk (latest) — {nameForFirst}
-        </div>
+      {servers.length === 0 && <p className="text-gray-400">No servers found.</p>}
 
-        <svg width="100%" height={chartHeight} className="relative">
-          <polyline fill="none" stroke="#3b82f6" strokeWidth="2" points={pointsFor(cpuData)} />
-          <polyline fill="none" stroke="#a855f7" strokeWidth="2" points={pointsFor(memData)} />
-          <polyline fill="none" stroke="#22c55e" strokeWidth="2" points={pointsFor(diskData)} />
-        </svg>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-4">
+        {Object.keys(series).map((id) => {
+          const s = series[id];
+          if (!s) return null;
 
-        <div className="mt-3 grid grid-cols-3 gap-4">
-          {serverIds.map((id) => {
-            const s = series[id];
-            const lastCpu = s.cpu[s.cpu.length - 1] ?? 0;
-            const lastMem = s.mem[s.mem.length - 1] ?? 0;
-            const lastDisk = s.disk[s.disk.length - 1] ?? 0;
-            return (
-              <div key={id} className="bg-zinc-800 p-3 rounded">
-                <div className="text-xs text-zinc-400">{s.name}</div>
-                <div className="text-lg font-semibold">{lastCpu}%</div>
-                <div className="text-xs text-zinc-400">
-                  Mem {lastMem}% • Disk {lastDisk}%
-                </div>
+          const chartData = s.timestamps.map((t, i) => ({
+            time: t,
+            CPU: s.cpu[i] ?? 0,
+            Memory: s.memory[i] ?? 0,
+            Disk: s.disk[i] ?? 0,
+          }));
+
+          return (
+            <div
+              key={id}
+              className="bg-zinc-900 p-4 rounded-xl shadow-md hover:shadow-xl transition-shadow"
+            >
+              <h3 className="text-lg text-white font-medium mb-2">{s.name}</h3>
+              <ResponsiveContainer width="100%" height={200}>
+                <LineChart data={chartData}>
+                  <CartesianGrid stroke="#444" strokeDasharray="3 3" />
+                  <XAxis dataKey="time" stroke="#fff" interval={Math.floor(chartData.length / 5)} />
+                  <YAxis stroke="#fff" domain={[0, 100]} />
+                  <Tooltip formatter={(value: number) => value.toFixed(2) + "%"} />
+                  <Legend verticalAlign="top" height={36} />
+                  <Line type="monotone" dataKey="CPU" stroke="#3b82f6" dot={false} strokeWidth={2} />
+                  <Line type="monotone" dataKey="Memory" stroke="#a855f7" dot={false} strokeWidth={2} />
+                  <Line type="monotone" dataKey="Disk" stroke="#22c55e" dot={false} strokeWidth={2} />
+                </LineChart>
+              </ResponsiveContainer>
+              <div className="mt-2 flex justify-between text-xs text-gray-400">
+                <span>CPU: {s.cpu[s.cpu.length - 1]?.toFixed(2)}%</span>
+                <span>Mem: {s.memory[s.memory.length - 1]?.toFixed(2)}%</span>
+                <span>Disk: {s.disk[s.disk.length - 1]?.toFixed(2)}%</span>
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

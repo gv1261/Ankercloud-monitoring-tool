@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Server as ServerIcon, Activity } from "lucide-react";
+import { Server as ServerIcon } from "lucide-react";
 
 interface ServerMetrics {
   cpu: number;
@@ -41,7 +41,6 @@ export default function ServerPage() {
         setLoading(false);
       }
     };
-
     fetchServers();
   }, []);
 
@@ -74,11 +73,15 @@ export default function ServerPage() {
                 <th className="px-4 py-2 text-left">Memory %</th>
                 <th className="px-4 py-2 text-left">Disk %</th>
                 <th className="px-4 py-2 text-left">Last Reported</th>
+                <th className="px-4 py-2 text-left">Graph</th>
               </tr>
             </thead>
             <tbody>
               {servers.map((server) => (
-                <tr key={server.id} className="border-b border-zinc-800 hover:bg-zinc-800">
+                <tr
+                  key={server.id}
+                  className="border-b border-zinc-800 hover:bg-zinc-800 cursor-pointer"
+                >
                   <td className="px-4 py-2 text-white">{server.displayName || server.name}</td>
                   <td className="px-4 py-2 text-zinc-300">{server.ipAddress || server.hostname}</td>
                   <td
@@ -123,6 +126,14 @@ export default function ServerPage() {
                     {server.metrics?.lastReported
                       ? new Date(server.metrics.lastReported).toLocaleString()
                       : "-"}
+                  </td>
+                  <td className="px-4 py-2">
+                    <button
+                      className="text-blue-400 hover:underline"
+                      onClick={() => router.push(`/servers/${server.id}`)}
+                    >
+                      View Graph
+                    </button>
                   </td>
                 </tr>
               ))}
